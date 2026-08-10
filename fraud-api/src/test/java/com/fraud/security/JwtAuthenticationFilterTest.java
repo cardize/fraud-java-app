@@ -1,5 +1,7 @@
 package com.fraud.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fraud.api.ApiErrorWriter;
 import com.fraud.api.security.JwtAuthenticationFilter;
 import com.fraud.api.security.JwtService;
 import com.fraud.api.security.TokenBlacklist;
@@ -29,6 +31,7 @@ class JwtAuthenticationFilterTest {
 
     private final JwtService jwtService = new JwtService(SECRET, 3_600_000);
     private final TokenBlacklist blacklist = new TokenBlacklist(3_600_000);
+    private final ApiErrorWriter errorWriter = new ApiErrorWriter(new ObjectMapper());
 
     @AfterEach
     void clearSecurityContext() {
@@ -37,7 +40,7 @@ class JwtAuthenticationFilterTest {
 
     @Test
     void tokenIssuedForTheActiveTenantAuthenticates() throws Exception {
-        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService, blacklist, () -> "alpha");
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService, blacklist, () -> "alpha", errorWriter);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer " + jwtService.issue("alice", List.of("USER"), "alpha"));
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -53,7 +56,7 @@ class JwtAuthenticationFilterTest {
     void tokenIssuedForAnotherTenantIsRejectedWith403() throws Exception {
         // Request routed to tenant "beta" (X-Tenant header via TenantFilter), but the token was
         // minted during a login against "alpha" — the exact cross-tenant replay from the review.
-        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService, blacklist, () -> "beta");
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService, blacklist, () -> "beta", errorWriter);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer " + jwtService.issue("alice", List.of("USER"), "alpha"));
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -67,7 +70,7 @@ class JwtAuthenticationFilterTest {
 
     @Test
     void legacyTokenWithoutTenantClaimCountsAsDefaultTenant() throws Exception {
-        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService, blacklist, () -> "default");
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService, blacklist, () -> "default", errorWriter);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer " + jwtService.issue("alice", List.of("USER"), "default"));
         MockHttpServletResponse response = new MockHttpServletResponse();

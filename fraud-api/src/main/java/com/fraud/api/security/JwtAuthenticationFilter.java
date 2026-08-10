@@ -1,5 +1,6 @@
 package com.fraud.api.security;
 
+import com.fraud.api.ApiErrorWriter;
 import com.fraud.application.tenant.TenantProvider;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
@@ -30,31 +31,31 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final TokenBlacklist blacklist;
     private final TenantProvider tenantProvider;
+    private final ApiErrorWriter errorWriter;
 
     public JwtAuthenticationFilter(JwtService jwtService, TokenBlacklist blacklist,
-                                   TenantProvider tenantProvider) {
+                                   TenantProvider tenantProvider, ApiErrorWriter errorWriter) {
         this.jwtService = jwtService;
         this.blacklist = blacklist;
         this.tenantProvider = tenantProvider;
+        this.errorWriter = errorWriter;
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        String header = request.getHeader("Authorization");
-        if (header != null && header.startsWith("Bearer ")) {
-            Claims claims = jwtService.validate(header.substring(7));
+        String token = BearerTokens.extract(request);
+        if (token != null) {
+            Claims claims = jwtService.validate(token);
             if (claims != null && !blacklist.isRevoked(claims.getId())) {
-                // Tenant binding: a null claim (tokens predating the claim) counts as "default".
+                // Tenant binding: a null claim (tokens predating the claim) counts as the default.
                 String tokenTenant = claims.get("tenant", String.class);
                 if (tokenTenant == null) {
-                    tokenTenant = "default";
+                    tokenTenant = TenantProvider.DEFAULT_TENANT;
                 }
                 if (!tokenTenant.equals(tenantProvider.currentTenant())) {
-                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                    response.setContentType("application/json");
-                    response.getWriter().write(
-                            "{\"success\":false,\"data\":null,\"message\":\"Token was not issued for this tenant\"}");
+                    errorWriter.write(response, HttpServletResponse.SC_FORBIDDEN,
+                            "Token was not issued for this tenant");
                     return;
                 }
                 // RBAC: authorities come from the token's "roles" claim (set at login from the
