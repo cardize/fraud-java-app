@@ -11,6 +11,11 @@ import java.util.concurrent.locks.ReentrantLock;
  * Mean/variance are computed incrementally with Welford's algorithm (without storing the full
  * history). Concurrency is guarded with a ReentrantLock (instead of synchronized, so virtual
  * threads are never pinned).
+ *
+ * The ONLY way to read the statistics is a {@link Snapshot} — deliberately no per-field getters.
+ * Individually-locked mean()/stdDev()/count() accessors were each safe alone but invited callers
+ * to read them in sequence, which is exactly the torn read the atomicity fix below removed. With
+ * a snapshot as the only reader, that bug can't be written again.
  */
 public class CardStatistics {
 
@@ -46,48 +51,14 @@ public class CardStatistics {
         }
     }
 
-    public double mean() {
+    /**
+     * Read-only counterpart of {@link #snapshotAndUpdate}: one consistent view of the current
+     * statistics, with {@code now} as the reference point for the frequency window.
+     */
+    public Snapshot snapshot(Instant now) {
         lock.lock();
         try {
-            return mean;
-        } finally {
-            lock.unlock();
-        }
-    }
-
-    public double stdDev() {
-        lock.lock();
-        try {
-            return stdDevLocked();
-        } finally {
-            lock.unlock();
-        }
-    }
-
-    public long count() {
-        lock.lock();
-        try {
-            return count;
-        } finally {
-            lock.unlock();
-        }
-    }
-
-    /** Number of transactions in the last hour (frequency indicator). */
-    public long frequencyLastHour(Instant now) {
-        lock.lock();
-        try {
-            return frequencyLastHourLocked(now);
-        } finally {
-            lock.unlock();
-        }
-    }
-
-    /** Adds a new transaction to the statistics (Welford update). */
-    public void update(double amount, Instant when) {
-        lock.lock();
-        try {
-            updateLocked(amount, when);
+            return new Snapshot(count, mean, stdDevLocked(), frequencyLastHourLocked(now));
         } finally {
             lock.unlock();
         }

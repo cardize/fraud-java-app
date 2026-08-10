@@ -9,6 +9,9 @@ package com.fraud.application.tenant;
  */
 public interface TenantProvider {
 
-    /** The current request's tenant id; "default" in single-tenant mode / when no tenant is set. */
+    /** Tenant id used in single-tenant mode / when no tenant is set. */
+    String DEFAULT_TENANT = "default";
+
+    /** The current request's tenant id; {@link #DEFAULT_TENANT} when no tenant is set. */
     String currentTenant();
 }

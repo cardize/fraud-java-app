@@ -1,5 +1,7 @@
 package com.fraud.infrastructure.outbox;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fraud.infrastructure.outbox.publisher.MessagePublisher;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -13,7 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -31,6 +35,7 @@ public class OutboxRelay {
 
     private final OutboxJpaRepository repository;
     private final MessagePublisher messagePublisher;
+    private final ObjectMapper objectMapper;
     private final String destination;
     private final int retentionDays;
 
@@ -42,11 +47,13 @@ public class OutboxRelay {
 
     public OutboxRelay(OutboxJpaRepository repository,
                        MessagePublisher messagePublisher,
+                       ObjectMapper objectMapper,
                        MeterRegistry meterRegistry,
                        @Value("${fraud.outbox.destination:fraud.offline-operations}") String destination,
                        @Value("${fraud.outbox.retention-days:7}") int retentionDays) {
         this.repository = repository;
         this.messagePublisher = messagePublisher;
+        this.objectMapper = objectMapper;
         this.destination = destination;
         this.retentionDays = retentionDays;
         this.pendingGauge = meterRegistry.gauge("fraud.outbox.pending", new AtomicLong());
@@ -105,8 +112,18 @@ public class OutboxRelay {
 
     private void publish(OutboxMessage msg) {
         // Send to the selected publisher (logging/kafka/rabbit). At-least-once delivery to the real broker.
-        String payload = String.format("{\"type\":\"%s\",\"transactionId\":\"%s\",\"module\":%d,\"fraudResponseCode\":\"%s\",\"tenant\":\"%s\"}",
-                msg.getType(), msg.getTransactionId(), msg.getModule(), msg.getFraudResponseCode(), msg.getTenant());
-        messagePublisher.publish(destination, payload);
+        // Jackson escapes the fields — a raw String.format would corrupt the payload if any value
+        // ever contained a quote or backslash.
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("type", msg.getType());
+        payload.put("transactionId", msg.getTransactionId());
+        payload.put("module", msg.getModule());
+        payload.put("fraudResponseCode", msg.getFraudResponseCode());
+        payload.put("tenant", msg.getTenant());
+        try {
+            messagePublisher.publish(destination, objectMapper.writeValueAsString(payload));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize outbox payload for id=" + msg.getId(), e);
+        }
     }
 }

@@ -1,5 +1,7 @@
 package com.fraud.infrastructure.tenant;
 
+import com.fraud.application.tenant.TenantProvider;
+
 /**
  * Holds the current request's tenant as a thread-local.
  *
@@ -21,10 +23,10 @@ public final class TenantContext {
         return CURRENT.get();
     }
 
-    /** Null-safe version of get(); returns "default" when no tenant is set (single-tenant mode). */
+    /** Null-safe version of get(); returns the default tenant when none is set (single-tenant mode). */
     public static String currentOrDefault() {
         String tenant = CURRENT.get();
-        return tenant != null ? tenant : "default";
+        return tenant != null ? tenant : TenantProvider.DEFAULT_TENANT;
     }
 
     public static void clear() {

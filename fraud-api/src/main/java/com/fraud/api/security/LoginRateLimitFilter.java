@@ -1,5 +1,6 @@
 package com.fraud.api.security;
 
+import com.fraud.api.ApiErrorWriter;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.bucket4j.Bandwidth;
@@ -37,15 +38,18 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
     private final int capacity;
     private final Duration window;
     private final Set<String> trustedProxies;
+    private final ApiErrorWriter errorWriter;
     private final Cache<String, Bucket> buckets = Caffeine.newBuilder()
             .maximumSize(50_000)
             .expireAfterAccess(Duration.ofMinutes(10))
             .build();
 
-    public LoginRateLimitFilter(int capacity, Duration window, Set<String> trustedProxies) {
+    public LoginRateLimitFilter(int capacity, Duration window, Set<String> trustedProxies,
+                                ApiErrorWriter errorWriter) {
         this.capacity = capacity;
         this.window = window;
         this.trustedProxies = trustedProxies;
+        this.errorWriter = errorWriter;
     }
 
     @Override
@@ -60,10 +64,7 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         if (bucket.tryConsume(1)) {
             chain.doFilter(request, response);
         } else {
-            response.setStatus(429);
-            response.setContentType("application/json");
-            response.getWriter().write(
-                    "{\"success\":false,\"data\":null,\"message\":\"Too many attempts — please try again later\"}");
+            errorWriter.write(response, 429, "Too many attempts — please try again later");
         }
     }
 

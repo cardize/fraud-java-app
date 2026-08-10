@@ -1,5 +1,6 @@
 package com.fraud.infrastructure.tenant;
 
+import com.fraud.application.tenant.TenantProvider;
 import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,7 +31,7 @@ public class MultiTenantDataSourceConfig {
     @Bean
     public Map<String, DataSource> tenantDataSources() {
         Map<String, DataSource> map = new LinkedHashMap<>();
-        map.put("default", h2("fraud_default"));
+        map.put(TenantProvider.DEFAULT_TENANT, h2("fraud_default"));
         map.put("alpha", h2("fraud_alpha"));
         map.put("beta", h2("fraud_beta"));
         return map;
@@ -46,7 +47,7 @@ public class MultiTenantDataSourceConfig {
         targets.put("beta", tenants.get("beta"));
 
         TenantRoutingDataSource routing = new TenantRoutingDataSource();
-        routing.setDefaultTargetDataSource(tenants.get("default"));   // used when no tenant is set
+        routing.setDefaultTargetDataSource(tenants.get(TenantProvider.DEFAULT_TENANT));   // used when no tenant is set
         routing.setTargetDataSources(targets);
         routing.afterPropertiesSet();
         return routing;

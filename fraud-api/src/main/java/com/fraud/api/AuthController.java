@@ -1,5 +1,6 @@
 package com.fraud.api;
 
+import com.fraud.api.security.BearerTokens;
 import com.fraud.api.security.JwtService;
 import com.fraud.api.security.RefreshTokenService;
 import com.fraud.api.security.TokenBlacklist;
@@ -136,9 +137,10 @@ public class AuthController {
     @PostMapping("/logout")
     @Operation(summary = "Log out", description = "Blacklists the access token's jti and revokes "
             + "all of the user's refresh tokens.")
-    public ApiResult<Void> logout(@RequestHeader(value = "Authorization", required = false) String authHeader) {
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            Claims claims = jwtService.validate(authHeader.substring(7));
+    public ApiResult<Void> logout(@RequestHeader(value = BearerTokens.AUTHORIZATION_HEADER, required = false) String authHeader) {
+        String token = BearerTokens.extract(authHeader);
+        if (token != null) {
+            Claims claims = jwtService.validate(token);
             if (claims != null) {
                 blacklist.revoke(claims.getId());
                 refreshTokens.revokeAll(claims.getSubject());

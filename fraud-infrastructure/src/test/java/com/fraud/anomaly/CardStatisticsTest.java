@@ -33,22 +33,24 @@ class CardStatisticsTest {
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
 
         for (double amount : amounts) {
-            stats.update(amount, now);
+            stats.snapshotAndUpdate(amount, now);
         }
 
-        assertEquals(5, stats.count());
-        assertEquals(300.0, stats.mean(), 1e-9);
+        CardStatistics.Snapshot snapshot = stats.snapshot(now);
+        assertEquals(5, snapshot.count());
+        assertEquals(300.0, snapshot.mean(), 1e-9);
         // sample standard deviation (N-1 denominator), matching CardStatistics.stdDevLocked()
-        assertEquals(158.11388300841898, stats.stdDev(), 1e-6);
+        assertEquals(158.11388300841898, snapshot.stdDev(), 1e-6);
     }
 
     @Test
     void stdDevIsZeroWithFewerThanTwoSamples() {
         CardStatistics stats = new CardStatistics();
-        assertEquals(0.0, stats.stdDev());
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        assertEquals(0.0, stats.snapshot(now).stdDev());
 
-        stats.update(100, Instant.now());
-        assertEquals(0.0, stats.stdDev(), "a single sample has no variance yet");
+        stats.snapshotAndUpdate(100, now);
+        assertEquals(0.0, stats.snapshot(now).stdDev(), "a single sample has no variance yet");
     }
 
     @Test
@@ -56,24 +58,25 @@ class CardStatisticsTest {
         CardStatistics stats = new CardStatistics();
         Instant now = Instant.parse("2026-01-01T12:00:00Z");
 
-        stats.update(10, now.minusSeconds(30 * 60));   // 30 min ago -> counts
-        stats.update(10, now.minusSeconds(90 * 60));   // 90 min ago -> too old
-        stats.update(10, now);                          // now -> counts
+        stats.snapshotAndUpdate(10, now.minusSeconds(30 * 60));   // 30 min ago -> counts
+        stats.snapshotAndUpdate(10, now.minusSeconds(90 * 60));   // 90 min ago -> too old
+        stats.snapshotAndUpdate(10, now);                          // now -> counts
 
-        assertEquals(2, stats.frequencyLastHour(now));
+        assertEquals(2, stats.snapshot(now).frequencyLastHour());
     }
 
     @Test
     void snapshotAndUpdateReflectsStateBeforeThisTransaction() {
         CardStatistics stats = new CardStatistics();
-        stats.update(100, Instant.now());
-        stats.update(200, Instant.now());
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        stats.snapshotAndUpdate(100, now);
+        stats.snapshotAndUpdate(200, now);
 
-        CardStatistics.Snapshot snapshot = stats.snapshotAndUpdate(999, Instant.now());
+        CardStatistics.Snapshot snapshot = stats.snapshotAndUpdate(999, now);
 
         assertEquals(2, snapshot.count(), "snapshot must describe the state BEFORE this call's own update");
         assertEquals(150.0, snapshot.mean(), 1e-9);
-        assertEquals(3, stats.count(), "but the update itself must still have been applied");
+        assertEquals(3, stats.snapshot(now).count(), "but the update itself must still have been applied");
     }
 
     /**
@@ -118,13 +121,14 @@ class CardStatisticsTest {
         }
 
         assertEquals(0, errors.get());
-        assertEquals(threadCount, stats.count(), "every concurrent update must be counted exactly once");
+        CardStatistics.Snapshot finalState = stats.snapshot(Instant.now());
+        assertEquals(threadCount, finalState.count(), "every concurrent update must be counted exactly once");
 
         double expectedMean = amounts.stream().mapToDouble(Double::doubleValue).average().orElseThrow();
-        assertEquals(expectedMean, stats.mean(), 1e-6);
+        assertEquals(expectedMean, finalState.mean(), 1e-6);
 
         double sumSquaredDiff = amounts.stream().mapToDouble(a -> Math.pow(a - expectedMean, 2)).sum();
         double expectedStdDev = Math.sqrt(sumSquaredDiff / (threadCount - 1));
-        assertEquals(expectedStdDev, stats.stdDev(), 1e-6);
+        assertEquals(expectedStdDev, finalState.stdDev(), 1e-6);
     }
 }

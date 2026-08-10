@@ -1,5 +1,6 @@
 package com.fraud.api.security;
 
+import com.fraud.api.ApiErrorWriter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.security.servlet.PathRequest;
@@ -66,6 +67,7 @@ public class SecurityConfig {
     /** Main application chain — JWT + secure headers. */
     @Bean
     public SecurityFilterChain apiChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter,
+                                        ApiErrorWriter errorWriter,
                                         @Value("${fraud.security.login-rate-limit.capacity:5}") int rateCapacity,
                                         @Value("${fraud.security.login-rate-limit.window-seconds:60}") int rateWindowSeconds,
                                         @Value("${fraud.security.login-rate-limit.trusted-proxies:}") String trustedProxiesCsv)
@@ -106,7 +108,7 @@ public class SecurityConfig {
                 // The rate limiter runs first (even before JWT validation) so limit overruns are rejected cheaply.
                 // trusted-proxies: only these peer addresses may supply X-Forwarded-For (see LoginRateLimitFilter).
                 .addFilterBefore(new LoginRateLimitFilter(rateCapacity, Duration.ofSeconds(rateWindowSeconds),
-                                parseCsv(trustedProxiesCsv)),
+                                parseCsv(trustedProxiesCsv), errorWriter),
                         UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();

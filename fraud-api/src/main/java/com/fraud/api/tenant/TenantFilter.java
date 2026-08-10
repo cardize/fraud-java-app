@@ -1,5 +1,6 @@
 package com.fraud.api.tenant;
 
+import com.fraud.api.ApiErrorWriter;
 import com.fraud.infrastructure.tenant.TenantCatalog;
 import com.fraud.infrastructure.tenant.TenantContext;
 import jakarta.servlet.FilterChain;
@@ -32,9 +33,11 @@ import java.io.IOException;
 public class TenantFilter extends OncePerRequestFilter {
 
     private final TenantCatalog catalog; // null outside the multitenant profile
+    private final ApiErrorWriter errorWriter;
 
-    public TenantFilter(ObjectProvider<TenantCatalog> catalogProvider) {
+    public TenantFilter(ObjectProvider<TenantCatalog> catalogProvider, ApiErrorWriter errorWriter) {
         this.catalog = catalogProvider.getIfAvailable();
+        this.errorWriter = errorWriter;
     }
 
     @Override
@@ -44,10 +47,7 @@ public class TenantFilter extends OncePerRequestFilter {
             String tenant = request.getHeader("X-Tenant");
             if (catalog != null && tenant != null && !tenant.isBlank()) {
                 if (!catalog.tenants().contains(tenant)) {
-                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                    response.setContentType("application/json");
-                    response.getWriter().write(
-                            "{\"success\":false,\"data\":null,\"message\":\"Unknown tenant\"}");
+                    errorWriter.write(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown tenant");
                     return;
                 }
                 TenantContext.set(tenant);
